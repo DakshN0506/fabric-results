@@ -11,8 +11,8 @@ CAUSE_WORDS = ["because", "due to", "caused by", "thanks to", "as a result of"]
 ADVICE_WORDS = ["stop taking", "start taking",
                 "increase your dose", "lower your dose", "change your dose"]
 OPPOSITE_WORDS = {
-    "down": ["went up", "increased", "rose", "higher than"],
-    "up": ["went down", "decreased", "dropped", "fell", "lower than"],
+    "down": ["went up", "increased by", "increased from", "rose"],
+    "up": ["went down", "decreased by", "decreased from", "dropped", "fell"],
     "same": [],
 }
 

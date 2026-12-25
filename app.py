@@ -3,6 +3,7 @@ import json
 import pandas as pd
 import streamlit as st
 
+from chat import answer_question
 from checker import create_checked_draft
 from rules import classify, compare_to_last
 
@@ -10,6 +11,8 @@ PATIENTS = {
     "Alex Rivera": "data/patient_a.json",
     "Sam Okafor": "data/patient_b.json",
 }
+CLINIC_PHONE = "416-555-0100"
+MAX_QUESTIONS = 15
 COLORS = {"normal": "green", "abnormal": "orange", "critical": "red"}
 
 
@@ -73,6 +76,32 @@ def call_box(name, record):
             st.rerun()
 
 
+def show_waiting_questions(name, record):
+    """Show questions the AI did not answer, and let the doctor reply."""
+    waiting = [
+        item for item in st.session_state.chats.get(name, [])
+        if item["kind"] in ("emergency", "handoff") and "reply" not in item
+    ]
+    if not waiting:
+        return
+
+    medicines = [f"{m['name']} (since {m['start']})" for m in record["medications"]]
+    st.caption("Current medicines: " + ", ".join(medicines))
+
+    for item in waiting:
+        if item["kind"] == "emergency":
+            st.error("Possible emergency: " + item["question"])
+            st.write("Call " + name + " now: " + record["patient"]["phone"])
+        else:
+            st.warning("Question for you: " + item["question"])
+
+        with st.form("reply_" + name + "_" + str(item["number"])):
+            reply = st.text_area("Your reply to " + name)
+            if st.form_submit_button("Send reply") and reply.strip():
+                item["reply"] = reply.strip()
+                st.rerun()
+
+
 def doctor_screen(name, record):
     st.subheader("New results for " + name)
     show_results(record)
@@ -86,6 +115,7 @@ def doctor_screen(name, record):
 
     if name in st.session_state.approved:
         st.success("Message approved and sent to the patient.")
+        show_waiting_questions(name, record)
         return
     if name in st.session_state.calls:
         call_box(name, record)
@@ -136,6 +166,43 @@ def show_history(record):
         column.bar_chart(chart, x="Date", y=test, height=220)
 
 
+def chat_box(name, record):
+    """Let the patient ask about their results."""
+    st.markdown("**Ask about your results**")
+    st.caption(
+        "Answers are written by AI and not checked by a clinician. "
+        "To reach your care team, call " + CLINIC_PHONE + ". In an emergency, call 911."
+    )
+    st.caption(
+        "Privacy: the AI sees your test results, your doctor's message and your question. "
+        "We remove your name and phone number. Please don't type other personal details."
+    )
+    history = st.session_state.chats.setdefault(name, [])
+    for item in history:
+        st.chat_message("user").write(item["question"])
+        with st.chat_message("assistant"):
+            if item["kind"] == "emergency":
+                st.error(item["text"])
+            else:
+                st.write(item["text"])
+        if "reply" in item:
+            with st.chat_message("doctor", avatar="\U0001FA7A"):
+                st.write(item["reply"])
+                st.caption("Reply from your doctor")
+
+    if len(history) >= MAX_QUESTIONS:
+        st.info("You have reached the question limit. Please call your care team.")
+        return
+
+    question = st.chat_input("Type a question about these results", max_chars=300)
+    if question:
+        with st.spinner("Checking..."):
+            reply = answer_question(
+                question, record, st.session_state.approved[name]["text"])
+        history.append({"number": len(history), "question": question, **reply})
+        st.rerun()
+
+
 def patient_screen(name, record):
     st.subheader("Your test results")
     call = st.session_state.calls.get(name)
@@ -160,6 +227,7 @@ def patient_screen(name, record):
             else:
                 st.caption("Written by your doctor.")
         show_history(record)
+        chat_box(name, record)
     else:
         st.info("Your doctor is reviewing your results. You will get a message soon.")
 
@@ -168,7 +236,7 @@ st.set_page_config(page_title="Lab results helper", layout="wide")
 st.title("Lab results helper")
 st.caption("Demo with made-up patients. Not for real medical use.")
 
-for key in ["drafts", "approved", "calls"]:
+for key in ["drafts", "approved", "calls", "chats"]:
     if key not in st.session_state:
         st.session_state[key] = {}
 

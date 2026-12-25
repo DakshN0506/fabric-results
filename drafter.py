@@ -7,7 +7,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from rules import classify, compare_to_last
+from rules import TEST_INFO, classify, compare_to_last, describe_position, describe_trend
 
 load_dotenv()
 
@@ -17,7 +17,8 @@ Rules:
 - Write 3 to 5 short sentences in plain words, at a grade 6 reading level.
 - Speak to the patient as "you". Do not add a greeting or a sign-off.
 - Only use numbers that appear in the data below.
-- For each new result, say what the test measures, if it is in the usual range, and how it changed.
+- For each new result, say what the test measures, if it is above, below or in the usual range,
+  and if the change is an improvement.
 - Never say what caused a change.
 - Never give a diagnosis, and never suggest starting, stopping or changing a medicine.
 - For every sentence, list the ids of the results it is about in cited_ids.
@@ -34,8 +35,8 @@ class Draft(BaseModel):
     sentences: list[Sentence]
 
 
-def build_prompt(record):
-    """Collect the facts the AI is allowed to use. The patient's name is left out."""
+def collect_facts(record):
+    """Collect only the test results. No name, age, phone, conditions or medicines."""
     new_results = []
     for result in record["results"]:
         if result["is_new"]:
@@ -44,16 +45,18 @@ def build_prompt(record):
                 "test": result["test"],
                 "value": result["value"],
                 "unit": result["unit"],
-                "status": classify(result),
+                "position": describe_position(result),
+                "trend": describe_trend(result, record["results"]),
+                "about_this_test": TEST_INFO[result["test"]],
                 "change": compare_to_last(result, record["results"]),
             })
 
-    facts = {
-        "conditions": record["patient"]["conditions"],
-        "medications": record["medications"],
-        "new_results": new_results,
-    }
-    return RULES + "\nData:\n" + json.dumps(facts, indent=2)
+    return json.dumps({"new_results": new_results}, indent=2)
+
+
+def build_prompt(record):
+    """Join the rules and the facts into one message for the AI."""
+    return RULES + "\nData:\n" + collect_facts(record)
 
 
 def ask_gemini(prompt, answer_format):

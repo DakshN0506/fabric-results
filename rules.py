@@ -66,3 +66,51 @@ def has_red_flag(text):
     """Return True if the message contains an emergency phrase."""
     text = text.lower().replace("\u2019", "'")
     return any(phrase in text for phrase in RED_FLAGS)
+
+
+# General facts the AI may use. A clinician should approve these before real use.
+TEST_INFO = {
+    "HbA1c": {
+        "measures": "your average blood sugar over the past few months",
+        "why_it_matters": "High blood sugar over many years can harm the eyes, kidneys, nerves and heart.",
+    },
+    "LDL": {
+        "measures": "the 'bad' cholesterol in your blood",
+        "why_it_matters": "High LDL over many years can build up in blood vessels and raise the risk of heart disease.",
+    },
+    "Potassium": {
+        "measures": "a mineral that helps your heart, nerves and muscles work",
+        "why_it_matters": "Too much or too little can affect your heartbeat.",
+    },
+}
+
+
+def distance_from_range(test, value):
+    """How far a value is outside the normal range. 0 means it is inside."""
+    limits = LIMITS[test]
+    return max(limits["normal_low"] - value, value - limits["normal_high"], 0)
+
+
+def describe_position(result):
+    """Say if a result is above, below or in the usual range."""
+    limits = LIMITS[result["test"]]
+    if result["value"] > limits["normal_high"]:
+        return "above the usual range"
+    if result["value"] < limits["normal_low"]:
+        return "below the usual range"
+    return "in the usual range"
+
+
+def describe_trend(result, all_results):
+    """Say if the result moved closer to the usual range since last time."""
+    change = compare_to_last(result, all_results)
+    if change is None:
+        return "no earlier result to compare"
+
+    before = distance_from_range(result["test"], change["old_value"])
+    now = distance_from_range(result["test"], result["value"])
+    if now < before:
+        return "improving: closer to the usual range than last time"
+    if now > before:
+        return "worse: further from the usual range than last time"
+    return "about the same as last time"
