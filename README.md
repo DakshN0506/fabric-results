@@ -1,81 +1,61 @@
 # Lab Results Helper
 
-**Track A: patient-facing.** Turns a new lab result into a short, clear message that a doctor approves before the patient sees it.
+Turns a new lab result into a short, clear message that a doctor approves before the patient sees it. **Track A.** All data is made up. Not for medical use.
 
-All patients, phone numbers and results are made up. This is a demo, not for medical use.
-
-## Run it
-
-You need Python 3.12 or newer (built on 3.14) and a free [Gemini API key](https://aistudio.google.com/apikey).
+**Run it** (Python 3.12+ and a free [Gemini API key](https://aistudio.google.com/apikey)):
 
 ```
-git clone https://github.com/DakshN0506/fabric-results.git
-cd fabric-results
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # Mac or Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1       # Mac or Linux: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env              # Mac or Linux: cp .env.example .env
+copy .env.example .env           # Mac or Linux: cp .env.example .env, then add your key
 streamlit run app.py
 ```
 
-Add your key to `.env` before the last step. Then try **Alex** (a routine result: create the draft, approve it, open the Patient tab and ask a question) and **Sam** (a critical result, where the AI is skipped).
+Try **Alex** (routine result) and **Sam** (critical result, where the AI is skipped).
 
 ## Problem
 
-Patients often see lab results online before their doctor has explained them, and a number with no context can be confusing or scary. Explaining them also takes doctors real time: in [one study of 1,275 primary care doctors](https://pmc.ncbi.nlm.nih.gov/articles/PMC8068414), inbox work took about an hour each workday, and test results were one of the two biggest parts of it. I also asked a doctor about daily frustrations, and explaining results to patients was on the list.
+Patients often see lab results before their doctor explains them, and a number with no context can be scary. Explaining them takes time too: in [a study of 1,275 primary care doctors](https://pmc.ncbi.nlm.nih.gov/articles/PMC8068414), inbox work took about an hour a day, and results were one of its two biggest parts. A doctor I spoke with raised the same problem.
 
 ## Solution
 
-The app drafts a message that says whether a result is above or below the usual range, whether it is improving, and why it matters. The doctor checks each sentence against its source, edits it, and approves it. The patient then sees the message, a chart of past results, and a chat for follow-up questions. Questions the AI should not answer go to the doctor, who can reply in the same chat. If a result is critical, no AI message is written, and the doctor is told to call.
+The app drafts a message saying if a result is above or below the usual range, if it is improving, and why it matters. The doctor checks each sentence against its source and approves it. The patient can then ask questions, and the doctor answers the ones the AI should not. Critical results get a phone call, never an AI message.
 
 ## Technical approach
 
 Python, Streamlit and Gemini. **Plain code decides what is dangerous. The AI only writes the words.**
 
-1. `rules.py` labels each result, compares it with the last one, and spots emergency phrases.
-2. `drafter.py` sends Gemini only the test results (see Privacy). Every sentence must cite the results it used.
-3. `checker.py` blocks missing sources, wrong numbers and wrong directions, and flags risky wording for the doctor.
-4. `chat.py` sends emergencies and medicine questions to a person, refuses unrelated questions, and checks every AI answer.
-5. `app.py` is the doctor and patient screens.
+- `rules.py` labels results, compares them with the last ones, and spots emergency phrases.
+- `drafter.py` asks Gemini for sentences that each cite a result.
+- `checker.py` blocks missing sources, wrong numbers and wrong directions.
+- `chat.py` sends emergencies and medicine questions to a person and checks every AI answer.
 
-I skipped a retrieval system (RAG) because one patient's record fits in a single prompt. **Mocked:** the patient records, sending the message, and notifying the care team. Chats and replies are not saved after a page refresh.
+**Privacy:** Gemini gets test results, the approved message and chat questions. Names, phone numbers and emails are filtered out, and conditions and medicines are never sent from the record.
 
-### Privacy
-
-Health information should not be sent to an AI service without proper protection, so the app shares as little as it can.
-
-| Sent to Gemini | Stays in the app |
-|---|---|
-| Test names, values and changes | Name, age and phone number |
-| The approved message and the patient's chat question, with the patient's name, phone numbers and emails removed | Conditions and medicines |
-
-This lowers the risk but does not remove it. Lab results are still health information, and a patient could type something personal that the filter misses.
+**Mocked:** patient records, message sending and care team notifications.
 
 ## How I built with AI
 
-I used Claude for research, planning, most of the code and testing, and Gemini inside the app. Claude helped most with turning the idea into small steps I could test one at a time.
-
-**Where I had to correct it:** when I asked the chat "Is 7.2 good?", it sent the question to the doctor, which added work instead of saving it. The checker had read "higher than the usual range" as "went up". I had that fixed, and also pushed for clearer answers, a refusal for unrelated questions, and usage limits. More examples are in `notes.md`.
+Claude helped with research, planning, testing and most of the code. **One correction:** the chat sent "Is 7.2 good?" to the doctor, adding work instead of saving it. The checker had read "higher than the usual range" as "went up". I had it fixed and asked for clearer answers. More are in `notes.md`.
 
 ## Impact
 
-I would measure doctor time per result message, how many drafts are approved without edits, how many follow-up questions still reach the doctor, and whether patients can correctly say what their result means. The main safety measure is how fast critical results lead to a call.
+I would measure doctor time per message, drafts approved without edits, questions that still reach the doctor, how well patients understand their result, and how fast critical results lead to a call.
 
 ## Limitations and risks
 
-- **The checker is not perfect.** It catches wrong numbers, not every wrong meaning. A doctor could also approve without reading closely.
-- **No clinician reviews chat answers,** so it is the riskiest part. Emergency phrases are a fixed list and can miss unusual wording.
-- **Only three tests are supported.** An unknown test causes an error. It should go to the doctor instead.
-- **Before real use:** clinicians must approve the limits and medical facts, and test it in a supervised pilot. It would need logins, encryption, access logs, a HIPAA agreement with the AI provider, and a review of FDA rules and state AI laws. The free Gemini tier is only suitable for made-up data.
+- The checker catches wrong numbers, not every wrong meaning, and a doctor could approve too quickly.
+- Chat answers are not reviewed by a clinician, and emergency phrases are a fixed list.
+- Only three tests work. An unknown one causes an error.
+- **Before real use:** clinician approval of all limits and facts, a supervised pilot, logins, encryption, access logs, a HIPAA agreement with the AI provider, and a review of FDA and state AI rules.
 
-Critical potassium limits come from the [University of Chicago Medical Center list](https://edge.sitecorecloud.io/unichicagomc-81nbqnb3/media/pdfs/adult-pdfs/research/critical_value_list.pdf). Hospitals set their own.
+Critical limits: [University of Chicago list](https://edge.sitecorecloud.io/unichicagomc-81nbqnb3/media/pdfs/adult-pdfs/research/critical_value_list.pdf). Hospitals set their own.
 
 ## Next steps
 
-In a real clinic, this would not be a separate app. New results would come from the health record system through FHIR (the standard way health systems share data), the doctor's screen would open inside that system, and the patient would read and reply in the patient portal.
-
-With two more weeks, I would connect it to a public FHIR test server, test it with doctors and patients, let clinicians review chat answers, send unknown tests to the doctor, show trends over many results, and add more languages.
+With two more weeks, I would connect it to a FHIR test server (the standard for sharing health records), test it with doctors and patients, send unknown tests to the doctor, and show longer trends.
 
 ## Time spent
 
-About **[FILL IN]** hours, including the recording and this README. Setup was extra.
+About **[FILL IN]** hours, including the video and README.
