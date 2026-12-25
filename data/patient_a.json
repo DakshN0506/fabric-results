@@ -2,6 +2,7 @@
     "patient": {
         "name": "Alex Rivera",
         "age": 54,
+        "phone": "416-555-0118",
         "conditions": [
             "Type 2 diabetes"
         ]

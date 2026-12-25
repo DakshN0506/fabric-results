@@ -2,6 +2,7 @@
     "patient": {
         "name": "Sam Okafor",
         "age": 67,
+        "phone": "416-555-0142",
         "conditions": [
             "Chronic kidney disease"
         ]
