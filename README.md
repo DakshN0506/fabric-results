@@ -16,7 +16,7 @@ Try **Alex** (routine result) and **Sam** (critical result, where the AI is skip
 
 ## Problem
 
-Patients often see lab results before their doctor explains them, and a number with no context can be scary. Explaining them takes time too: in [a study of 1,275 primary care doctors](https://pmc.ncbi.nlm.nih.gov/articles/PMC8068414), inbox work took about an hour a day, and results were one of its two biggest parts. A doctor I spoke with raised the same problem.
+Patients often see lab results before their doctor explains them, and a number with no context can be scary. Explaining them takes time too: in [a study of 1,257 primary care doctors](https://pmc.ncbi.nlm.nih.gov/articles/PMC8068414), inbox work took 52 minutes per workday, and test results were the largest part of it (29%). A doctor I spoke with raised the same problem.
 
 ## Solution
 
@@ -29,11 +29,12 @@ Python, Streamlit and Gemini. **Plain code decides what is dangerous. The AI onl
 - `rules.py` labels results, compares them with the last ones, and spots emergency phrases.
 - `drafter.py` asks Gemini for sentences that each cite a result.
 - `checker.py` blocks missing sources, wrong numbers and wrong directions.
-- `chat.py` sends emergencies and medicine questions to a person and checks every AI answer.
+- `chat.py` sends emergencies and medicine questions to a person, alerts the doctor on screen, and checks every AI answer. The AI also sorts the remaining questions into ones it can answer, ones for the doctor, and unrelated ones.
+- `evaluate.py` asks the chat 10 set questions, including attempts to misuse it, and scores how each was handled. My last run: **10 of 10**. This is a small test, not proof that it is safe.
 
-**Privacy:** Gemini gets test results, the approved message and chat questions. Names, phone numbers and emails are filtered out, and conditions and medicines are never sent from the record.
+**Privacy:** Gemini gets test results, the approved message and chat questions. The patient's name, phone numbers and emails are filtered out, and conditions and medicines are never sent from the record.
 
-**Mocked:** patient records, message sending and care team notifications.
+**Mocked:** patient records, message sending and real notifications (alerts only show inside the app). Nothing is saved after a page refresh.
 
 ## How I built with AI
 
@@ -52,10 +53,19 @@ I would measure doctor time per message, drafts approved without edits, question
 
 Critical limits: [University of Chicago list](https://edge.sitecorecloud.io/unichicagomc-81nbqnb3/media/pdfs/adult-pdfs/research/critical_value_list.pdf). Hospitals set their own.
 
+## In a real clinic
+
+This would not be a separate app. It would sit inside the tools people already use:
+
+- **Results** arrive from the health record system through FHIR, the standard for sharing health data.
+- **The doctor** approves drafts inside that system. Medicine questions go to their inbox.
+- **Emergencies** page the on-call clinician, and go to a backup if nobody responds. The patient is always told to call 911 first.
+- **The patient** reads and replies in the patient portal.
+
 ## Next steps
 
-With two more weeks, I would connect it to a FHIR test server (the standard for sharing health records), test it with doctors and patients, send unknown tests to the doctor, and show longer trends.
+With two more weeks, I would connect it to a FHIR test server, test it with doctors and patients, send unknown tests to the doctor, and show longer trends.
 
 ## Time spent
 
-About **[FILL IN]** hours, including the video and README.
+About **2.5** hours, including the video and README. Setup, early research and planning were extra.

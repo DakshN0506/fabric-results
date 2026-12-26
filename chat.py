@@ -99,7 +99,7 @@ def answer_question(question, record, message_text):
     if has_red_flag(question):
         return {"kind": "emergency", "text": EMERGENCY}
     if is_about_medicine(question, record):
-        return {"kind": "handoff", "text": MEDICINE}
+        return {"kind": "handoff", "text": MEDICINE, "about_medicine": True}
 
     question = remove_personal_details(question, record)
     question = question.replace("<", "").replace(">", "")

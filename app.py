@@ -1,17 +1,20 @@
 import json
+from datetime import datetime
 
-import pandas as pd
 import streamlit as st
 
 from chat import answer_question
 from checker import create_checked_draft
-from rules import classify, compare_to_last
+from rules import TEST_INFO, classify, compare_to_last, describe_position, describe_trend
 
 PATIENTS = {
     "Alex Rivera": "data/patient_a.json",
     "Sam Okafor": "data/patient_b.json",
 }
+DOCTOR = "Dr. Chen"
+SIGN_OFF = "\n\nI'm here if you have any questions.\n\n" + DOCTOR
 CLINIC_PHONE = "416-555-0100"
+QUICK_QUESTIONS = ["Are my results good?", "What do these tests measure?", "Did I improve?"]
 MAX_QUESTIONS = 15
 COLORS = {"normal": "green", "abnormal": "orange", "critical": "red"}
 
@@ -76,6 +79,34 @@ def call_box(name, record):
             st.rerun()
 
 
+def needs_alert(item):
+    """True for emergencies and medicine questions the doctor has not answered."""
+    urgent = item["kind"] == "emergency" or item.get("about_medicine", False)
+    return urgent and "reply" not in item
+
+
+def show_alerts():
+    """Show the doctor urgent items from every patient. Emergencies come first."""
+    alerts = [
+        (patient, item)
+        for patient, history in st.session_state.chats.items()
+        for item in history
+        if needs_alert(item)
+    ]
+    alerts.sort(key=lambda alert: alert[1]["kind"] != "emergency")
+    if not alerts:
+        return
+
+    with st.container(border=True):
+        st.markdown(f"**Alerts for {DOCTOR} ({len(alerts)})**")
+        for patient, item in alerts:
+            text = f"{patient} at {item['time']}: {item['question']}"
+            if item["kind"] == "emergency":
+                st.error("EMERGENCY. " + text)
+            else:
+                st.warning("Medicine question. " + text)
+
+
 def show_waiting_questions(name, record):
     """Show questions the AI did not answer, and let the doctor reply."""
     waiting = [
@@ -134,7 +165,7 @@ def doctor_screen(name, record):
             show_draft_with_sources(answer["draft"], record)
         for warning in answer["warnings"]:
             st.warning(warning)
-        starting_text = " ".join(s.text for s in answer["draft"].sentences)
+        starting_text = " ".join(s.text for s in answer["draft"].sentences) + SIGN_OFF
     else:
         st.warning("Draft unavailable. Please write this message yourself.")
         starting_text = ""
@@ -152,18 +183,23 @@ def doctor_screen(name, record):
         st.rerun()
 
 
-def show_history(record):
-    """Draw one small chart per test, from oldest to newest."""
-    tests = sorted({r["test"] for r in record["results"]})
-    for column, test in zip(st.columns(len(tests)), tests):
-        rows = sorted(
-            (r for r in record["results"] if r["test"] == test), key=lambda r: r["date"])
-        chart = pd.DataFrame({
-            "Date": [r["date"] for r in rows],
-            test: [r["value"] for r in rows],
-        })
-        column.markdown("**" + test + "** (" + rows[0]["unit"] + ")")
-        column.bar_chart(chart, x="Date", y=test, height=220)
+def show_result_cards(record):
+    """Show each new result to the patient in plain words."""
+    new_results = [r for r in record["results"] if r["is_new"]]
+    for column, result in zip(st.columns(len(new_results)), new_results):
+        trend = describe_trend(result, record["results"])
+        change = compare_to_last(result, record["results"])
+        with column.container(border=True):
+            st.markdown("**" + TEST_INFO[result["test"]]["plain_name"] + "**")
+            st.caption(result["test"] + " test")
+            st.markdown("### " + str(result["value"]) + " " + result["unit"])
+            if trend.startswith("improving"):
+                st.badge("Improving", icon=":material/check:", color="green")
+            elif trend.startswith("worse"):
+                st.badge("Needs attention", icon=":material/priority_high:", color="red")
+            st.write(describe_position(result).capitalize())
+            if change:
+                st.caption(f"Last time: {change['old_value']} {result['unit']}, {change['months']} months ago")
 
 
 def chat_box(name, record):
@@ -188,18 +224,30 @@ def chat_box(name, record):
         if "reply" in item:
             with st.chat_message("doctor", avatar="\U0001FA7A"):
                 st.write(item["reply"])
-                st.caption("Reply from your doctor")
+                st.caption("Reply from " + DOCTOR)
 
     if len(history) >= MAX_QUESTIONS:
         st.info("You have reached the question limit. Please call your care team.")
         return
 
     question = st.chat_input("Type a question about these results", max_chars=300)
+    for column, quick_question in zip(st.columns(len(QUICK_QUESTIONS)), QUICK_QUESTIONS):
+        if column.button(quick_question, width="stretch"):
+            question = quick_question
     if question:
         with st.spinner("Checking..."):
             reply = answer_question(
                 question, record, st.session_state.approved[name]["text"])
-        history.append({"number": len(history), "question": question, **reply})
+        item = {
+            "number": len(history),
+            "time": datetime.now().strftime("%H:%M"),
+            "question": question,
+            **reply,
+        }
+        history.append(item)
+        if needs_alert(item):
+            # Demo only. A real version would page the doctor here.
+            st.toast("Alert sent to " + DOCTOR, icon=":material/notifications:")
         st.rerun()
 
 
@@ -223,10 +271,10 @@ def patient_screen(name, record):
             st.write(message["text"])
             if message["ai"]:
                 st.caption(
-                    "Drafted with AI. Reviewed and approved by your doctor.")
+                    "Drafted with AI. Reviewed and approved by " + DOCTOR + ".")
             else:
-                st.caption("Written by your doctor.")
-        show_history(record)
+                st.caption("Written by " + DOCTOR + ".")
+        show_result_cards(record)
         chat_box(name, record)
     else:
         st.info("Your doctor is reviewing your results. You will get a message soon.")
@@ -245,6 +293,7 @@ record = load_record(name)
 
 doctor_tab, patient_tab = st.tabs(["Doctor", "Patient"])
 with doctor_tab:
+    show_alerts()
     doctor_screen(name, record)
 with patient_tab:
     patient_screen(name, record)

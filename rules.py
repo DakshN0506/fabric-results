@@ -71,14 +71,17 @@ def has_red_flag(text):
 # General facts the AI may use. A clinician should approve these before real use.
 TEST_INFO = {
     "HbA1c": {
+        "plain_name": "Average blood sugar",
         "measures": "your average blood sugar over the past few months",
         "why_it_matters": "High blood sugar over many years can harm the eyes, kidneys, nerves and heart.",
     },
     "LDL": {
+        "plain_name": "Bad cholesterol",
         "measures": "the 'bad' cholesterol in your blood",
         "why_it_matters": "High LDL over many years can build up in blood vessels and raise the risk of heart disease.",
     },
     "Potassium": {
+        "plain_name": "Potassium",
         "measures": "a mineral that helps your heart, nerves and muscles work",
         "why_it_matters": "Too much or too little can affect your heartbeat.",
     },
